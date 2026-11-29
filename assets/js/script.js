@@ -1,159 +1,97 @@
 'use strict';
 
+document.documentElement.classList.add('js');
 
+/* ---------- Theme toggle ---------- */
+const root = document.documentElement;
+const themeBtn = document.querySelector('[data-theme-toggle]');
+const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
 
-// element toggle function
-const elementToggleFunc = function (elem) { elem.classList.toggle("active"); }
+const currentTheme = () => root.dataset.theme || (prefersDark.matches ? 'dark' : 'light');
 
+themeBtn.addEventListener('click', () => {
+  const next = currentTheme() === 'dark' ? 'light' : 'dark';
+  root.dataset.theme = next;
+  try { localStorage.setItem('theme', next); } catch (e) { /* storage unavailable */ }
+});
 
+/* ---------- Mobile nav ---------- */
+const navToggle = document.querySelector('[data-nav-toggle]');
+const navList = document.querySelector('[data-nav-list]');
+const navLinks = document.querySelectorAll('[data-nav-link]');
 
-// sidebar variables
-const sidebar = document.querySelector("[data-sidebar]");
-const sidebarBtn = document.querySelector("[data-sidebar-btn]");
+const setNav = (open) => {
+  navList.classList.toggle('open', open);
+  navToggle.setAttribute('aria-expanded', String(open));
+};
 
-// sidebar toggle functionality for mobile
-sidebarBtn.addEventListener("click", function () { elementToggleFunc(sidebar); });
+navToggle.addEventListener('click', () => setNav(!navList.classList.contains('open')));
+navLinks.forEach((link) => link.addEventListener('click', () => setNav(false)));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setNav(false); });
+document.addEventListener('click', (e) => {
+  if (!navList.contains(e.target) && !navToggle.contains(e.target)) setNav(false);
+});
 
+/* ---------- Header border on scroll ---------- */
+const header = document.querySelector('[data-header]');
+const onScroll = () => header.classList.toggle('is-scrolled', window.scrollY > 8);
+window.addEventListener('scroll', onScroll, { passive: true });
+onScroll();
 
+/* ---------- Active nav link + reveal ---------- */
+if ('IntersectionObserver' in window) {
+  const sections = [...navLinks]
+    .map((a) => document.querySelector(a.getAttribute('href')))
+    .filter(Boolean);
 
-// testimonials variables
-const testimonialsItem = document.querySelectorAll("[data-testimonials-item]");
-const modalContainer = document.querySelector("[data-modal-container]");
-const modalCloseBtn = document.querySelector("[data-modal-close-btn]");
-const overlay = document.querySelector("[data-overlay]");
+  const spy = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      navLinks.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + entry.target.id));
+    });
+  }, { rootMargin: '-45% 0px -50% 0px' });
+  sections.forEach((s) => spy.observe(s));
 
-// modal variable
-const modalImg = document.querySelector("[data-modal-img]");
-const modalTitle = document.querySelector("[data-modal-title]");
-const modalText = document.querySelector("[data-modal-text]");
-
-// modal toggle function
-const testimonialsModalFunc = function () {
-  modalContainer.classList.toggle("active");
-  overlay.classList.toggle("active");
+  const revealer = new IntersectionObserver((entries, obs) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) { entry.target.classList.add('in'); obs.unobserve(entry.target); }
+    });
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.05 });
+  document.querySelectorAll('.reveal').forEach((el) => revealer.observe(el));
+} else {
+  document.querySelectorAll('.reveal').forEach((el) => el.classList.add('in'));
 }
 
-// add click event to all modal items
-for (let i = 0; i < testimonialsItem.length; i++) {
+/* ---------- Contact form: compose an email ---------- */
+const form = document.querySelector('[data-contact-form]');
+const note = document.querySelector('[data-form-note]');
+const TO = 'lalitdevjakher@gmail.com';
 
-  testimonialsItem[i].addEventListener("click", function () {
-
-    modalImg.src = this.querySelector("[data-testimonials-avatar]").src;
-    modalImg.alt = this.querySelector("[data-testimonials-avatar]").alt;
-    modalTitle.innerHTML = this.querySelector("[data-testimonials-title]").innerHTML;
-    modalText.innerHTML = this.querySelector("[data-testimonials-text]").innerHTML;
-
-    testimonialsModalFunc();
-
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  let firstInvalid = null;
+  form.querySelectorAll('input, textarea').forEach((el) => {
+    const ok = el.checkValidity() && el.value.trim() !== '';
+    el.closest('.field').classList.toggle('invalid', !ok);
+    if (!ok && !firstInvalid) firstInvalid = el;
   });
 
-}
-
-// add click event to modal close button
-modalCloseBtn.addEventListener("click", testimonialsModalFunc);
-overlay.addEventListener("click", testimonialsModalFunc);
-
-
-
-// custom select variables
-const select = document.querySelector("[data-select]");
-const selectItems = document.querySelectorAll("[data-select-item]");
-const selectValue = document.querySelector("[data-selecct-value]");
-const filterBtn = document.querySelectorAll("[data-filter-btn]");
-
-select.addEventListener("click", function () { elementToggleFunc(this); });
-
-// add event in all select items
-for (let i = 0; i < selectItems.length; i++) {
-  selectItems[i].addEventListener("click", function () {
-
-    let selectedValue = this.innerText.toLowerCase();
-    selectValue.innerText = this.innerText;
-    elementToggleFunc(select);
-    filterFunc(selectedValue);
-
-  });
-}
-
-// filter variables
-const filterItems = document.querySelectorAll("[data-filter-item]");
-
-const filterFunc = function (selectedValue) {
-
-  for (let i = 0; i < filterItems.length; i++) {
-
-    if (selectedValue === "all") {
-      filterItems[i].classList.add("active");
-    } else if (selectedValue === filterItems[i].dataset.category) {
-      filterItems[i].classList.add("active");
-    } else {
-      filterItems[i].classList.remove("active");
-    }
-
+  if (firstInvalid) {
+    note.textContent = 'Please fill in your name, a valid email and a message.';
+    note.classList.add('error');
+    firstInvalid.focus();
+    return;
   }
 
-}
+  const { name, email, message } = Object.fromEntries(new FormData(form));
+  const subject = `Portfolio enquiry from ${name.trim()}`;
+  const body = `${message.trim()}\n\n— ${name.trim()} (${email.trim()})`;
+  window.location.href = `mailto:${TO}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
-// add event in all filter button items for large screen
-let lastClickedBtn = filterBtn[0];
+  note.classList.remove('error');
+  note.textContent = 'Your email app should open now. If it doesn’t, write to ' + TO + '.';
+});
 
-for (let i = 0; i < filterBtn.length; i++) {
-
-  filterBtn[i].addEventListener("click", function () {
-
-    let selectedValue = this.innerText.toLowerCase();
-    selectValue.innerText = this.innerText;
-    filterFunc(selectedValue);
-
-    lastClickedBtn.classList.remove("active");
-    this.classList.add("active");
-    lastClickedBtn = this;
-
-  });
-
-}
-
-
-
-// contact form variables
-const form = document.querySelector("[data-form]");
-const formInputs = document.querySelectorAll("[data-form-input]");
-const formBtn = document.querySelector("[data-form-btn]");
-
-// add event to all form input field
-for (let i = 0; i < formInputs.length; i++) {
-  formInputs[i].addEventListener("input", function () {
-
-    // check form validation
-    if (form.checkValidity()) {
-      formBtn.removeAttribute("disabled");
-    } else {
-      formBtn.setAttribute("disabled", "");
-    }
-
-  });
-}
-
-
-
-// page navigation variables
-const navigationLinks = document.querySelectorAll("[data-nav-link]");
-const pages = document.querySelectorAll("[data-page]");
-
-// add event to all nav link
-for (let i = 0; i < navigationLinks.length; i++) {
-  navigationLinks[i].addEventListener("click", function () {
-
-    for (let i = 0; i < pages.length; i++) {
-      if (this.innerHTML.toLowerCase() === pages[i].dataset.page) {
-        pages[i].classList.add("active");
-        navigationLinks[i].classList.add("active");
-        window.scrollTo(0, 0);
-      } else {
-        pages[i].classList.remove("active");
-        navigationLinks[i].classList.remove("active");
-      }
-    }
-
-  });
-}
+/* ---------- Footer year ---------- */
+const yearEl = document.querySelector('[data-year]');
+if (yearEl) yearEl.textContent = new Date().getFullYear();
